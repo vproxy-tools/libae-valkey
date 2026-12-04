@@ -76,8 +76,7 @@ aeEventLoop *aeCreateEventLoop3(int setsize, int epfd, int flags) {
     if ((eventLoop = zmalloc(sizeof(*eventLoop))) == NULL) goto err;
     eventLoop->events = zmalloc(sizeof(aeFileEvent) * setsize);
     eventLoop->fired = zmalloc(sizeof(aeFiredEvent) * setsize);
-    eventLoop->firedExtra = zmalloc(sizeof(aeFiredExtra) * setsize);
-    if (eventLoop->events == NULL || eventLoop->fired == NULL || eventLoop->firedExtra == NULL) goto err;
+    if (eventLoop->events == NULL || eventLoop->fired == NULL) goto err;
     eventLoop->setsize = setsize;
     eventLoop->timeEventHead = NULL;
     eventLoop->timeEventNextId = 0;
@@ -86,7 +85,6 @@ aeEventLoop *aeCreateEventLoop3(int setsize, int epfd, int flags) {
     eventLoop->beforesleep = NULL;
     eventLoop->aftersleep = NULL;
     eventLoop->flags = flags;
-    eventLoop->firedExtraNum = 0;
     if (aeApiCreate(eventLoop) == -1) goto err;
     aeApiCreateSucceed = 1;
     if (epfd) {
@@ -108,7 +106,6 @@ err:
         }
         zfree(eventLoop->events);
         zfree(eventLoop->fired);
-        zfree(eventLoop->firedExtra);
         zfree(eventLoop);
     }
     return NULL;
@@ -147,7 +144,6 @@ int aeResizeSetSize(aeEventLoop *eventLoop, int setsize) {
 
     eventLoop->events = zrealloc(eventLoop->events, sizeof(aeFileEvent) * setsize);
     eventLoop->fired = zrealloc(eventLoop->fired, sizeof(aeFiredEvent) * setsize);
-    eventLoop->firedExtra = zrealloc(eventLoop->firedExtra, sizeof(aeFiredExtra) * setsize);
     eventLoop->setsize = setsize;
 
     /* Make sure that if we created new slots, they are initialized with
@@ -160,7 +156,6 @@ void aeDeleteEventLoop(aeEventLoop *eventLoop) {
     aeApiFree(eventLoop);
     zfree(eventLoop->events);
     zfree(eventLoop->fired);
-    zfree(eventLoop->firedExtra);
 
     /* Free the time events list. */
     aeTimeEvent *next_te, *te = eventLoop->timeEventHead;

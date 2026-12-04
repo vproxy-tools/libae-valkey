@@ -84,10 +84,7 @@ static int aeApiAddEvent_epoll(aeEventLoop *eventLoop, int fd, int mask) {
     if (mask & AE_READABLE) ee.events |= EPOLLIN;
     if (mask & AE_WRITABLE) ee.events |= EPOLLOUT;
 
-    MsQuicUserData* ud = &(eventLoop->events[fd].msquicUD);
-    ud->type = CXPLAT_CQE_TYPE_USER_EVENT;
-    ud->fd = fd;
-    ee.data.ptr = ud;
+    ee.data.fd = fd;
 
     if (mask == 0) {
         ee.events |= EPOLLET; // if we got EPOLLHUP, we would only get it once
@@ -108,10 +105,7 @@ static void aeApiDelEvent_epoll(aeEventLoop *eventLoop, int fd, int delmask) {
     if (mask & AE_READABLE) ee.events |= EPOLLIN;
     if (mask & AE_WRITABLE) ee.events |= EPOLLOUT;
 
-    MsQuicUserData* ud = &(eventLoop->events[fd].msquicUD);
-    ud->type = CXPLAT_CQE_TYPE_USER_EVENT;
-    ud->fd = fd;
-    ee.data.ptr = ud;
+    ee.data.fd = fd;
 
     if (mask != AE_NONE) {
         epoll_ctl(state->epfd, EPOLL_CTL_MOD, fd, &ee);
@@ -130,7 +124,6 @@ static int aeApiPoll_epoll(aeEventLoop *eventLoop, struct timeval *tvp) {
                         tvp ? (tvp->tv_sec * 1000 + (tvp->tv_usec + 999) / 1000) : -1);
     if (retval > 0) {
         int fi = 0;
-        int ei = 0;
 
         numevents = retval;
         for (int j = 0; j < numevents; j++) {
@@ -142,18 +135,10 @@ static int aeApiPoll_epoll(aeEventLoop *eventLoop, struct timeval *tvp) {
             if (e->events & EPOLLERR) mask |= AE_WRITABLE | AE_READABLE;
             if (e->events & EPOLLHUP) mask |= AE_WRITABLE | AE_READABLE;
 
-            MsQuicUserData* ud = e->data.ptr;
-            if (ud != NULL && ud->type == CXPLAT_CQE_TYPE_USER_EVENT) {
-                eventLoop->fired[fi].fd = ud->fd;
-                eventLoop->fired[fi].mask = mask;
-                ++fi;
-            } else {
-                eventLoop->firedExtra[ei].ud = ud;
-                eventLoop->firedExtra[ei].mask = e->events;
-                ++ei;
-            }
+            eventLoop->fired[fi].fd = e->data.fd;
+            eventLoop->fired[fi].mask = mask;
+            ++fi;
         }
-        eventLoop->firedExtraNum = ei;
         return fi;
     } else if (retval == -1 && errno != EINTR) {
         printf("aeApiPoll: epoll_wait, %s\n", strerror(errno));
@@ -161,7 +146,6 @@ static int aeApiPoll_epoll(aeEventLoop *eventLoop, struct timeval *tvp) {
         exit(1);
         return -1;
     }
-    eventLoop->firedExtraNum = 0;
     return 0;
 }
 

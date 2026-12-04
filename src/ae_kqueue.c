@@ -104,12 +104,8 @@ static int aeApiAddEvent(aeEventLoop *eventLoop, int fd, int mask) {
     struct kevent evs[2];
     int nch = 0;
 
-    MsQuicUserData* ud = &(eventLoop->events[fd].msquicUD);
-    ud->type = CXPLAT_CQE_TYPE_USER_EVENT;
-    ud->fd = fd;
-
-    if (mask & AE_READABLE) EV_SET(evs + nch++, fd, EVFILT_READ, EV_ADD, 0, 0, ud);
-    if (mask & AE_WRITABLE) EV_SET(evs + nch++, fd, EVFILT_WRITE, EV_ADD, 0, 0, ud);
+    if (mask & AE_READABLE) EV_SET(evs + nch++, fd, EVFILT_READ, EV_ADD, 0, 0, NULL);
+    if (mask & AE_WRITABLE) EV_SET(evs + nch++, fd, EVFILT_WRITE, EV_ADD, 0, 0, NULL);
 
     return kevent(state->kqfd, evs, nch, NULL, 0, NULL);
 }
@@ -119,10 +115,8 @@ static void aeApiDelEvent(aeEventLoop *eventLoop, int fd, int mask) {
     struct kevent evs[2];
     int nch = 0;
 
-    MsQuicUserData* ud = &(eventLoop->events[fd].msquicUD);
-
-    if (mask & AE_READABLE) EV_SET(evs + nch++, fd, EVFILT_READ, EV_DELETE, 0, 0, ud);
-    if (mask & AE_WRITABLE) EV_SET(evs + nch++, fd, EVFILT_WRITE, EV_DELETE, 0, 0, ud);
+    if (mask & AE_READABLE) EV_SET(evs + nch++, fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
+    if (mask & AE_WRITABLE) EV_SET(evs + nch++, fd, EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
 
     kevent(state->kqfd, evs, nch, NULL, 0, NULL);
 }
@@ -142,7 +136,6 @@ static int aeApiPoll(aeEventLoop *eventLoop, struct timeval *tvp) {
 
     if (retval > 0) {
         int fi = 0;
-        int ei = 0;
 
         /* Normally we execute the read event first and then the write event.
          * When the barrier is set, we will do it reverse.
@@ -153,14 +146,6 @@ static int aeApiPoll(aeEventLoop *eventLoop, struct timeval *tvp) {
          * the same fd events later. */
         for (int j = 0; j < retval; j++) {
             struct kevent *e = state->events + j;
-
-            MsQuicUserData* ud = e->udata;
-            if (ud == NULL || ud->type != CXPLAT_CQE_TYPE_USER_EVENT) {
-                eventLoop->firedExtra[ei].ud = ud;
-                eventLoop->firedExtra[ei].mask = e->filter;
-                ++ei;
-                continue;
-            }
 
             int fd = e->ident;
             int mask = 0;
@@ -177,10 +162,6 @@ static int aeApiPoll(aeEventLoop *eventLoop, struct timeval *tvp) {
         for (int j = 0; j < retval; j++) {
             struct kevent *e = state->events + j;
 
-            MsQuicUserData* ud = e->udata;
-            if (ud == NULL || ud->type != CXPLAT_CQE_TYPE_USER_EVENT) {
-                continue;
-            }
             int fd = e->ident;
             int mask = getEventMask(state->eventsMask, fd);
             if (mask) {
@@ -190,7 +171,6 @@ static int aeApiPoll(aeEventLoop *eventLoop, struct timeval *tvp) {
                 resetEventMask(state->eventsMask, fd);
             }
         }
-        eventLoop->firedExtraNum = ei;
         return fi;
     } else if (retval == -1 && errno != EINTR) {
         printf("aeApiPoll: kevent, %s\n", strerror(errno));
@@ -198,7 +178,6 @@ static int aeApiPoll(aeEventLoop *eventLoop, struct timeval *tvp) {
         exit(1);
         return -1;
     }
-    eventLoop->firedExtraNum = 0;
     return 0;
 }
 
